@@ -1,7 +1,7 @@
 
 /*
   CSE 463 — PacSun Shopping Redesign
-  Milestone 1 Interactive Prototype
+  Milestone 2 Revised Interactive Prototype
 
   S1: Homepage
   S2: Product Listings
@@ -73,6 +73,7 @@ const state = {
   quantity: 1,
   cart: [],
   cartError: "",
+  cartNotice: "",
   checkout: emptyCheckout(),
   checkoutErrors: {},
   reviewMode: false,
@@ -253,10 +254,9 @@ function renderProducts(filter = "All") {
   document.querySelectorAll("[data-product]").forEach(button => {
     button.onclick = () => {
       state.productId = Number(button.dataset.product);
-      state.size = "";
-      state.length = "30";
-      state.quantity = 1;
 
+      // Preserve size, inseam, and quantity when
+      // comparing washes or selecting another product.
       renderDetails("S3");
     };
   });
@@ -492,6 +492,7 @@ function renderDetails(requestedScreen = "S4") {
     }
 
     state.cartError = "";
+    state.cartNotice = "";
 
     // Open the cart immediately after adding a product.
     renderCart();
@@ -512,8 +513,15 @@ function renderCart() {
       <h1>Your Shopping Bag</h1>
 
       <p class="muted">
-        Check and change selections before checkout.
+        Edit the wash, waist, inseam, or quantity without removing
+        the item. Changing the wash keeps your other selections.
       </p>
+
+      ${state.cartNotice ? `
+        <p class="available-message" role="status" aria-live="polite">
+          ${state.cartNotice}
+        </p>
+      ` : ""}
 
       ${state.cartError ? `
         <div role="alert" class="unavailable-box">
@@ -672,12 +680,23 @@ function renderCart() {
     button.onclick = () => {
       state.cart.splice(Number(button.dataset.remove), 1);
       state.cartError = "";
+      state.cartNotice = "";
       renderCart();
     };
   });
 
   document.getElementById("continue-shopping").onclick = () => {
     state.cartError = "";
+    state.cartNotice = "";
+
+    // Carry the first bag item's preferences into comparison.
+    // The existing bag item is not changed.
+    if (state.cart.length > 0) {
+      state.size = state.cart[0].size;
+      state.length = state.cart[0].length;
+      state.quantity = state.cart[0].quantity;
+    }
+
     renderProducts();
   };
 
@@ -710,7 +729,9 @@ function editCart(index, field, value) {
   if (isUnavailable(proposedProduct, proposedSize)) {
     state.cartError =
       "Waist 32 in Dark Indigo is unavailable. " +
+      "Your previous wash, waist, inseam, and quantity are unchanged. " +
       "Choose another wash or waist size.";
+    state.cartNotice = "";
 
     renderCart();
     return;
@@ -729,6 +750,11 @@ function editCart(index, field, value) {
   }
 
   state.cartError = "";
+
+  state.cartNotice = field === "productId"
+    ? `Wash changed to ${item.wash}. Waist ${item.size}, inseam ${item.length}, and quantity ${item.quantity} preserved.`
+    : `${field === "size" ? "Waist" : field === "length" ? "Inseam" : "Quantity"} updated. Other selections preserved.`;
+
   renderCart();
 }
 
@@ -1073,6 +1099,7 @@ function resetPrototype() {
   state.quantity = 1;
   state.cart = [];
   state.cartError = "";
+  state.cartNotice = "";
   state.checkout = emptyCheckout();
   state.checkoutErrors = {};
   state.reviewMode = false;
