@@ -1,7 +1,7 @@
 
 /*
   CSE 463 — PacSun Shopping Redesign
-  Milestone 2 Revised Interactive Prototype
+  Milestone 2 Revised Prototype
 
   S1: Homepage
   S2: Product Listings
@@ -96,6 +96,12 @@ function isUnavailable(product, size) {
   return product?.wash === "Dark Indigo" && size === "32";
 }
 
+function hasUnavailableCartItems() {
+  return state.cart.some(item =>
+    isUnavailable(productById(item.productId), item.size)
+  );
+}
+
 function cartCount() {
   return state.cart.reduce(
     (total, item) => total + item.quantity,
@@ -114,7 +120,7 @@ function shipping() {
   return subtotal() >= 50 ? 0 : 5;
 }
 
-// Fixed demonstration tax rate, not a real tax calculation.
+// Simulated tax, not an actual tax calculation.
 function tax() {
   return Math.round(subtotal() * 0.08 * 100) / 100;
 }
@@ -125,6 +131,7 @@ function grandTotal() {
 
 function updateBag() {
   const bag = document.getElementById("bag-button");
+
   if (bag) {
     bag.textContent = `Bag (${cartCount()})`;
   }
@@ -255,8 +262,9 @@ function renderProducts(filter = "All") {
     button.onclick = () => {
       state.productId = Number(button.dataset.product);
 
-      // Preserve size, inseam, and quantity when
-      // comparing washes or selecting another product.
+      // Milestone 2 revision:
+      // Preserve previously selected waist, inseam,
+      // and quantity when comparing another product.
       renderDetails("S3");
     };
   });
@@ -374,7 +382,7 @@ function renderDetails(requestedScreen = "S4") {
 
           <div class="status" role="status" aria-live="polite">
             ${outOfStock ? `
-              <div class="unavailable-box">
+              <div class="unavailable-box" role="alert">
                 <h2>Size Unavailable</h2>
 
                 <p>
@@ -383,11 +391,16 @@ function renderDetails(requestedScreen = "S4") {
                 </p>
 
                 <p>
-                  Keep waist 32, inseam, and quantity
-                  by switching to Medium Indigo.
+                  Your selected wash, waist, inseam,
+                  and quantity have been kept.
+                  Choose another wash or waist size
+                  before adding to your bag.
                 </p>
 
-                ${btn("Switch to Medium Indigo", "recover")}
+                ${btn(
+                  "Switch to Medium Indigo",
+                  "recover"
+                )}
               </div>
             ` : state.size ? `
               <p class="available-message">
@@ -403,11 +416,28 @@ function renderDetails(requestedScreen = "S4") {
           <div class="selection-summary">
             <h2>Your Selection</h2>
 
-            <p><strong>Product:</strong> ${product.name}</p>
-            <p><strong>Wash:</strong> ${product.wash}</p>
-            <p><strong>Waist:</strong> ${state.size || "Not selected"}</p>
-            <p><strong>Inseam:</strong> ${state.length} inches</p>
-            <p><strong>Quantity:</strong> ${state.quantity}</p>
+            <p>
+              <strong>Product:</strong> ${product.name}
+            </p>
+
+            <p>
+              <strong>Wash:</strong> ${product.wash}
+            </p>
+
+            <p>
+              <strong>Waist:</strong>
+              ${state.size || "Not selected"}
+            </p>
+
+            <p>
+              <strong>Inseam:</strong>
+              ${state.length} inches
+            </p>
+
+            <p>
+              <strong>Quantity:</strong>
+              ${state.quantity}
+            </p>
 
             <p>
               <strong>Subtotal:</strong>
@@ -416,18 +446,25 @@ function renderDetails(requestedScreen = "S4") {
           </div>
 
           ${btn(
-            "Add to Bag",
+            outOfStock ? "Unavailable — Change Selection" : "Add to Bag",
             "add-to-bag",
             false,
             !state.size || outOfStock
           )}
 
-          ${btn("Back to Products", "back-products", true)}
+          ${btn(
+            "Back to Products",
+            "back-products",
+            true
+          )}
         </div>
       </div>
     </section>
   `, screen);
 
+  // Preserve size when changing wash.
+  // An unavailable choice stays selected and
+  // Add to Bag becomes disabled.
   document.querySelectorAll("[data-wash]").forEach(button => {
     button.onclick = () => {
       state.productId = Number(button.dataset.wash);
@@ -435,6 +472,8 @@ function renderDetails(requestedScreen = "S4") {
     };
   });
 
+  // Preserve wash when changing size.
+  // An unavailable choice stays selected.
   document.querySelectorAll("[data-size]").forEach(button => {
     button.onclick = () => {
       state.size = button.dataset.size;
@@ -458,6 +497,7 @@ function renderDetails(requestedScreen = "S4") {
 
   if (outOfStock) {
     document.getElementById("recover").onclick = () => {
+      // Change only the wash, retaining other options.
       state.productId = 3;
       renderDetails("S4");
     };
@@ -494,7 +534,6 @@ function renderDetails(requestedScreen = "S4") {
     state.cartError = "";
     state.cartNotice = "";
 
-    // Open the cart immediately after adding a product.
     renderCart();
   };
 }
@@ -505,6 +544,7 @@ function renderDetails(requestedScreen = "S4") {
 
 function renderCart() {
   const empty = state.cart.length === 0;
+  const hasUnavailableSelection = hasUnavailableCartItems();
 
   show(`
     <section class="catalog">
@@ -513,24 +553,45 @@ function renderCart() {
       <h1>Your Shopping Bag</h1>
 
       <p class="muted">
-        Edit the wash, waist, inseam, or quantity without removing
-        the item. Changing the wash keeps your other selections.
+        Review and edit the wash, waist, inseam,
+        and quantity without removing an item.
+        Your other selections are preserved.
       </p>
 
-      ${state.cartNotice ? `
-        <p class="available-message" role="status" aria-live="polite">
+      ${state.cartNotice && !hasUnavailableSelection ? `
+        <p
+          class="available-message"
+          role="status"
+          aria-live="polite"
+        >
           ${state.cartNotice}
         </p>
       ` : ""}
 
-      ${state.cartError ? `
-        <div role="alert" class="unavailable-box">
+      ${hasUnavailableSelection ? `
+        <div
+          role="alert"
+          class="unavailable-box"
+        >
           <h2>Selection Unavailable</h2>
-          <p>${state.cartError}</p>
 
           <p>
-            Your previous selection was preserved.
+            Waist 32 in Dark Indigo is unavailable.
           </p>
+
+          <p>
+            Your selection has been preserved.
+            Change the wash or waist to an available
+            combination before continuing to checkout.
+          </p>
+        </div>
+      ` : state.cartError ? `
+        <div
+          role="alert"
+          class="unavailable-box"
+        >
+          <h2>Selection Notice</h2>
+          <p>${state.cartError}</p>
         </div>
       ` : ""}
 
@@ -538,7 +599,10 @@ function renderCart() {
         <div class="empty-cart">
           <h2>Your bag is empty.</h2>
 
-          ${btn("Shop Baggy Jeans", "continue-shopping")}
+          ${btn(
+            "Shop Baggy Jeans",
+            "continue-shopping"
+          )}
         </div>
       ` : `
         <div class="cart-layout">
@@ -553,11 +617,14 @@ function renderCart() {
                 <div>
                   <h2>${item.name}</h2>
 
-                  <p class="price">${money(item.price)}</p>
+                  <p class="price">
+                    ${money(item.price)}
+                  </p>
 
                   <div class="cart-fields">
                     <label>
                       Wash
+
                       <select
                         data-index="${index}"
                         data-field="productId"
@@ -576,6 +643,7 @@ function renderCart() {
 
                     <label>
                       Waist
+
                       <select
                         data-index="${index}"
                         data-field="size"
@@ -594,6 +662,7 @@ function renderCart() {
 
                     <label>
                       Inseam
+
                       <select
                         data-index="${index}"
                         data-field="length"
@@ -612,6 +681,7 @@ function renderCart() {
 
                     <label>
                       Quantity
+
                       <select
                         data-index="${index}"
                         data-field="quantity"
@@ -658,8 +728,27 @@ function renderCart() {
               Tax is shown at checkout.
             </p>
 
-            ${btn("Continue to Checkout", "checkout")}
-            ${btn("Continue Shopping", "continue-shopping", true)}
+            ${btn(
+              hasUnavailableSelection
+                ? "Resolve Unavailable Selection"
+                : "Continue to Checkout",
+              "checkout",
+              false,
+              hasUnavailableSelection
+            )}
+
+            ${hasUnavailableSelection ? `
+              <p class="form-error" role="alert">
+                Checkout is unavailable until
+                the selected size and wash are available.
+              </p>
+            ` : ""}
+
+            ${btn(
+              "Continue Shopping",
+              "continue-shopping",
+              true
+            )}
           </aside>
         </div>
       `}
@@ -689,12 +778,12 @@ function renderCart() {
     state.cartError = "";
     state.cartNotice = "";
 
-    // Carry the first bag item's preferences into comparison.
-    // The existing bag item is not changed.
     if (state.cart.length > 0) {
-      state.size = state.cart[0].size;
-      state.length = state.cart[0].length;
-      state.quantity = state.cart[0].quantity;
+      const item = state.cart[0];
+
+      state.size = item.size;
+      state.length = item.length;
+      state.quantity = item.quantity;
     }
 
     renderProducts();
@@ -702,6 +791,11 @@ function renderCart() {
 
   if (!empty) {
     document.getElementById("checkout").onclick = () => {
+      if (hasUnavailableCartItems()) {
+        renderCart();
+        return;
+      }
+
       state.checkoutErrors = {};
       state.reviewMode = false;
       renderCheckout();
@@ -718,42 +812,48 @@ function editCart(index, field, value) {
 
   if (!item) return;
 
-  const proposedProduct = field === "productId"
-    ? productById(value)
-    : productById(item.productId);
-
-  const proposedSize = field === "size"
-    ? value
-    : item.size;
-
-  if (isUnavailable(proposedProduct, proposedSize)) {
-    state.cartError =
-      "Waist 32 in Dark Indigo is unavailable. " +
-      "Your previous wash, waist, inseam, and quantity are unchanged. " +
-      "Choose another wash or waist size.";
-    state.cartNotice = "";
-
-    renderCart();
-    return;
-  }
-
+  // Apply the user's selection without reverting it.
   if (field === "productId") {
-    item.productId = proposedProduct.id;
-    item.name = proposedProduct.name;
-    item.wash = proposedProduct.wash;
-    item.image = proposedProduct.image;
-    item.price = proposedProduct.price;
+    const product = productById(value);
+
+    if (!product) return;
+
+    item.productId = product.id;
+    item.name = product.name;
+    item.wash = product.wash;
+    item.image = product.image;
+    item.price = product.price;
+
   } else if (field === "quantity") {
     item.quantity = Number(value);
+
   } else {
     item[field] = value;
   }
 
-  state.cartError = "";
+  // Keep the chosen combination even if unavailable.
+  const product = productById(item.productId);
+  const unavailable = isUnavailable(product, item.size);
 
-  state.cartNotice = field === "productId"
-    ? `Wash changed to ${item.wash}. Waist ${item.size}, inseam ${item.length}, and quantity ${item.quantity} preserved.`
-    : `${field === "size" ? "Waist" : field === "length" ? "Inseam" : "Quantity"} updated. Other selections preserved.`;
+  if (unavailable) {
+    state.cartError =
+      "Waist 32 in Dark Indigo is unavailable. " +
+      "Change the wash or waist before checkout.";
+
+    state.cartNotice = "";
+  } else {
+    state.cartError = "";
+
+    if (field === "productId") {
+      state.cartNotice =
+        `Wash updated to ${item.wash}. ` +
+        `Waist ${item.size}, inseam ${item.length}, ` +
+        `and quantity ${item.quantity} preserved.`;
+    } else {
+      state.cartNotice =
+        "Selection updated. Your other options were preserved.";
+    }
+  }
 
   renderCart();
 }
@@ -800,17 +900,51 @@ function summaryHTML(includeTax = true) {
 // ========================================
 
 const checkoutFields = [
-  { id: "first", label: "First Name", autocomplete: "given-name" },
-  { id: "last", label: "Last Name", autocomplete: "family-name" },
-  { id: "email", label: "Email", autocomplete: "email" },
-  { id: "address", label: "Street Address", autocomplete: "street-address" },
-  { id: "city", label: "City", autocomplete: "address-level2" },
-  { id: "state", label: "State (2 letters)", autocomplete: "address-level1" },
-  { id: "zip", label: "ZIP Code", autocomplete: "postal-code" }
+  {
+    id: "first",
+    label: "First Name",
+    autocomplete: "given-name"
+  },
+  {
+    id: "last",
+    label: "Last Name",
+    autocomplete: "family-name"
+  },
+  {
+    id: "email",
+    label: "Email",
+    autocomplete: "email"
+  },
+  {
+    id: "address",
+    label: "Street Address",
+    autocomplete: "street-address"
+  },
+  {
+    id: "city",
+    label: "City",
+    autocomplete: "address-level2"
+  },
+  {
+    id: "state",
+    label: "State (2 letters)",
+    autocomplete: "address-level1"
+  },
+  {
+    id: "zip",
+    label: "ZIP Code",
+    autocomplete: "postal-code"
+  }
 ];
 
 function renderCheckout() {
   if (!state.cart.length) {
+    renderCart();
+    return;
+  }
+
+  // Prevent checkout if an invalid combination remains.
+  if (hasUnavailableCartItems()) {
     renderCart();
     return;
   }
@@ -883,7 +1017,10 @@ function renderCheckout() {
     <ul class="review-list">
       ${state.cart.map(item => `
         <li>
-          <img src="${item.image}" alt="${item.name}">
+          <img
+            src="${item.image}"
+            alt="${item.name}"
+          >
 
           <span>
             ${item.name}<br>
@@ -901,14 +1038,24 @@ function renderCheckout() {
       Confirming creates a simulated order only.
     </p>
 
-    ${btn("Confirm Simulated Order", "confirm")}
-    ${btn("Edit Shipping Details", "edit-shipping", true)}
+    ${btn(
+      "Confirm Simulated Order",
+      "confirm"
+    )}
+
+    ${btn(
+      "Edit Shipping Details",
+      "edit-shipping",
+      true
+    )}
   `;
 
   show(`
     <section class="catalog">
       <p class="eyebrow">
-        Checkout / ${state.reviewMode ? "Order Review" : "Shipping"}
+        Checkout / ${state.reviewMode
+          ? "Order Review"
+          : "Shipping"}
       </p>
 
       <h1>Simulated Checkout</h1>
@@ -917,7 +1064,11 @@ function renderCheckout() {
         <div>
           ${state.reviewMode ? orderReview : shippingForm}
 
-          ${btn("Back to Bag", "back-to-bag", true)}
+          ${btn(
+            "Back to Bag",
+            "back-to-bag",
+            true
+          )}
         </div>
 
         <aside class="order-box">
@@ -1016,7 +1167,7 @@ function validateCheckout() {
 // ========================================
 
 function confirmOrder() {
-  if (!state.cart.length) {
+  if (!state.cart.length || hasUnavailableCartItems()) {
     renderCart();
     return;
   }
@@ -1031,6 +1182,8 @@ function confirmOrder() {
   };
 
   state.cart = [];
+  state.cartError = "";
+  state.cartNotice = "";
   state.reviewMode = false;
 
   renderConfirmation();
@@ -1046,9 +1199,13 @@ function renderConfirmation() {
 
   show(`
     <section class="confirmation">
-      <div class="check" aria-hidden="true">✓</div>
+      <div class="check" aria-hidden="true">
+        ✓
+      </div>
 
-      <p class="eyebrow">S8 / Simulated Completion</p>
+      <p class="eyebrow">
+        S8 / Simulated Completion
+      </p>
 
       <h1>Order Confirmed</h1>
 
@@ -1081,7 +1238,10 @@ function renderConfirmation() {
         </p>
       </div>
 
-      ${btn("Reset Prototype for Next Participant", "reset")}
+      ${btn(
+        "Reset Prototype for Next Participant",
+        "reset"
+      )}
     </section>
   `, "S8");
 
@@ -1127,6 +1287,7 @@ document.getElementById("nav-jeans").onclick = () => {
 
 document.getElementById("bag-button").onclick = () => {
   state.cartError = "";
+  state.cartNotice = "";
   renderCart();
 };
 
